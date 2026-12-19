@@ -115,7 +115,9 @@ let vipCandidates=[], vipSelection=null, vipSpinning=false, vipRotation=0;
 function paidTrain(t){return /\bpaid\s*train\b/i.test(String(t.reason||''));}
 function vipWheelCandidates(date,mode='priority'){
  const target=asDate(date).getTime(), day=86400000;
- const standard=db.roster.filter(r=>r.status==='active').filter(r=>!db.trains.some(t=>
+ // A train's assigned driver cannot also receive its VIP seat, in either wheel mode.
+ const assignedDriver=document.getElementById('trainform').elements.driver.value.trim().toLocaleLowerCase();
+ const standard=db.roster.filter(r=>r.status==='active' && r.name.trim().toLocaleLowerCase()!==assignedDriver).filter(r=>!db.trains.some(t=>
    t.id!==editing && !paidTrain(t) && t.vip &&
    t.vip.toLocaleLowerCase()===r.name.toLocaleLowerCase() &&
    Math.abs(asDate(t.date).getTime()-target)/day<=30
@@ -193,7 +195,14 @@ function spinVipWheel(){
 }
 function confirmVipWheel(){
  if(!vipSelection||vipSpinning)return;
- const form=document.getElementById('trainform');form.elements.vip.value=vipSelection;
+ const form=document.getElementById('trainform');
+ const driver=form.elements.driver.value.trim().toLocaleLowerCase();
+ if(vipSelection.trim().toLocaleLowerCase()===driver){
+  refreshVipWheelPool();
+  alert('The assigned driver cannot also be VIP for this train. Please spin again.');
+  return;
+ }
+ form.elements.vip.value=vipSelection;
  document.getElementById('vipwheel').close();
  showSaveNotice('VIP selected: '+vipSelection+' · Remember to save the train');
 }
@@ -204,7 +213,12 @@ function saveTrain(){
  const val=name=>f.querySelector(`[name="${name}"]`)?.value??'';
  try{
   const obj={id:editing||'t-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),date:val('date'),kind:'regular',reason:val('reason'),eligibilityRule:val('eligibilityRule'),winner:val('winner').trim(),driver:val('driver').trim(),vip:val('vip').trim(),notes:val('notes').trim(),excludeWinner:f.querySelector('[name="excludeWinner"]').checked};
-  if(!obj.date){alert('Please select a date.');return;}if(countsForEligibility(obj)&&obj.driver){let check=eligibilityForEditor(obj.driver,obj.date,editing);if(check.ok===false&&!confirm('DRIVER ELIGIBILITY WARNING: '+check.message+'\n\nSave anyway as a manually approved exception?'))return;}
+  if(!obj.date){alert('Please select a date.');return;}
+  if(obj.driver && obj.vip && obj.driver.toLocaleLowerCase()===obj.vip.toLocaleLowerCase()){
+   alert('The driver and VIP must be different members for the same train. Please change one of them.');
+   return;
+  }
+  if(countsForEligibility(obj)&&obj.driver){let check=eligibilityForEditor(obj.driver,obj.date,editing);if(check.ok===false&&!confirm('DRIVER ELIGIBILITY WARNING: '+check.message+'\n\nSave anyway as a manually approved exception?'))return;}
   const before=db.trains;
   const existing=editing?before.findIndex(t=>t.id===editing):-1;
   const updated=before.slice();
